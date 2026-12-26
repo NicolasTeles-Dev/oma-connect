@@ -5,8 +5,7 @@ import Quickshell.Io
 QtObject {
   id: root
 
-  // Temporary fixture used to style and test the panel before the connection
-  // service exists. Set demoMode to false when the real service is connected.
+  // Optional fixture used to preview the connected state while styling.
   property bool demoMode: false
   property bool hasDevice: demoMode
   property string deviceName: demoMode ? "Oma Demo" : ""
@@ -17,8 +16,7 @@ QtObject {
   property string lastUpdated: demoMode ? "Just now" : ""
   property bool pairingMode: false
   property bool paused: false
-  property string pendingPairingCode: ""
-  property string pendingDeviceName: ""
+  property string pairingCode: ""
 
   function clear() {
     hasDevice = false
@@ -29,8 +27,7 @@ QtObject {
     batteryPercent = -1
     charging = false
     lastUpdated = ""
-    pendingPairingCode = ""
-    pendingDeviceName = ""
+    pairingCode = ""
   }
 
   readonly property string stateHome:
@@ -40,11 +37,7 @@ QtObject {
   function applyState(value) {
     try {
       var state = JSON.parse(value || "{}")
-      pendingPairingCode = state.pendingPairing && state.pendingPairing.code
-        ? String(state.pendingPairing.code) : ""
-      pendingDeviceName = state.pendingPairing && state.pendingPairing.device
-        && state.pendingPairing.device.name
-        ? String(state.pendingPairing.device.name) : ""
+      pairingCode = state.pairingCode ? String(state.pairingCode) : ""
       if (!state.mobileDevice && state.connected !== true) return
       hasDevice = true
       demoMode = false
@@ -91,8 +84,6 @@ QtObject {
     if (!hasDevice) return "No device connected"
     return connected ? "Connected" : "Disconnected"
   }
-
-  readonly property bool hasPendingPairing: pendingPairingCode !== ""
 
   readonly property string batteryText: {
     if (batteryPercent < 0) return "Battery unavailable"

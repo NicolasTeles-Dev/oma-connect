@@ -10,11 +10,10 @@ Panel {
   moduleName: "io.github.nicolas.oma-connect"
   manageIpc: false
 
-  // The model is deliberately local for now. The next slice can replace this
-  // state with a service without changing the bar/panel lifecycle contract.
   property string connectionState: "Ready"
-  property string connectionMessage: "The connection service is ready to be added."
+  property string connectionMessage: "The connection service is active."
   readonly property color panelForeground: Commons.Color.popups.text
+  property bool restartingService: false
 
   property var anchorItem: null
   property var hostWidget: null
@@ -22,7 +21,7 @@ Panel {
   readonly property string servicePath:
     Quickshell.env("HOME") + "/.config/omarchy/plugins/io.github.nicolas.oma-connect/service/oma-connect-service.mjs"
   readonly property bool serviceRequired:
-    !device.paused && (device.pairingMode || device.hasDevice || device.hasPendingPairing)
+    !device.paused && (device.pairingMode || device.hasDevice)
 
   DeviceModel {
     id: device
@@ -30,8 +29,10 @@ Panel {
 
   Process {
     id: connectionService
-    command: ["node", root.servicePath, "--name", "Meu Omarchy"]
-    running: root.serviceRequired
+    command: ["node", root.servicePath, "--name", "Meu Omarchy"].concat(
+      device.pairingMode ? ["--pairing-mode"] : []
+    )
+    running: root.serviceRequired && !root.restartingService
 
     stdout: StdioCollector {
       onStreamFinished: {
@@ -46,22 +47,29 @@ Panel {
     }
   }
 
+  Timer {
+    id: serviceRestartTimer
+    interval: 250
+    onTriggered: root.restartingService = false
+  }
+
+  Connections {
+    target: device
+    function onPairingModeChanged() {
+      if (!connectionService.running) return
+      root.restartingService = true
+      serviceRestartTimer.restart()
+    }
+
+    function onHasDeviceChanged() {
+      if (device.hasDevice && device.pairingMode) device.pairingMode = false
+    }
+  }
+
   Process {
     id: forgetProcess
     command: ["node", root.servicePath, "--forget"]
     onExited: device.clear()
-  }
-
-  Process {
-    id: approveProcess
-    command: ["node", root.servicePath, "--approve", device.pendingPairingCode]
-    onExited: device.stateFile.reload()
-  }
-
-  Process {
-    id: rejectProcess
-    command: ["node", root.servicePath, "--reject", device.pendingPairingCode]
-    onExited: device.stateFile.reload()
   }
 
   function forgetDevice() {
@@ -284,9 +292,9 @@ Panel {
           }
 
           Rectangle {
-            visible: device.hasPendingPairing
+            visible: device.pairingMode && device.pairingCode !== ""
             width: parent.width
-            height: Style.space(92)
+            height: Style.space(80)
             radius: Style.space(3)
             color: Qt.rgba(
               Commons.Color.accent.r,
@@ -301,7 +309,7 @@ Panel {
               spacing: Style.space(4)
 
               Text {
-                text: "Pairing request"
+                text: "Code for the Oma Connect app"
                 color: root.panelForeground
                 font.family: root.bar ? root.bar.fontFamily : Style.font.family
                 font.pixelSize: Style.font.subtitle
@@ -309,82 +317,19 @@ Panel {
               }
 
               Text {
-                width: parent.width
-                text: device.pendingDeviceName !== ""
-                  ? "Allow " + device.pendingDeviceName + " to connect?"
-                  : "A device is requesting to connect."
+                textFormat: Text.PlainText
+                text: device.pairingCode.slice(0, 3) + " " + device.pairingCode.slice(3)
+                color: root.panelForeground
+                font.family: root.bar ? root.bar.fontFamily : Style.font.family
+                font.pixelSize: Style.font.title
+                font.bold: true
+              }
+
+              Text {
+                text: "Enter this six-digit code in the app. It expires in five minutes."
                 color: root.panelForeground
                 font.family: root.bar ? root.bar.fontFamily : Style.font.family
                 font.pixelSize: Style.font.caption
-                elide: Text.ElideRight
-              }
-
-              Text {
-                text: "Code: " + device.pendingPairingCode
-                color: root.panelForeground
-                font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-              }
-            }
-          }
-
-          Row {
-            visible: device.hasPendingPairing
-            width: parent.width
-            spacing: Style.space(8)
-
-            Rectangle {
-              width: (parent.width - Style.space(8)) / 2
-              height: Style.space(40)
-              radius: Style.space(3)
-              color: Qt.rgba(
-                Commons.Color.accent.r,
-                Commons.Color.accent.g,
-                Commons.Color.accent.b,
-                0.22
-              )
-
-              Text {
-                anchors.centerIn: parent
-                text: "Approve"
-                color: root.panelForeground
-                font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-              }
-
-              MouseArea {
-                anchors.fill: parent
-                enabled: device.hasPendingPairing && !approveProcess.running && !rejectProcess.running
-                onClicked: approveProcess.running = true
-              }
-            }
-
-            Rectangle {
-              width: (parent.width - Style.space(8)) / 2
-              height: Style.space(40)
-              radius: Style.space(3)
-              color: Qt.rgba(
-                Commons.Color.urgent.r,
-                Commons.Color.urgent.g,
-                Commons.Color.urgent.b,
-                0.14
-              )
-
-              Text {
-                anchors.centerIn: parent
-                text: "Reject"
-                color: root.panelForeground
-                font.family: root.bar ? root.bar.fontFamily : Style.font.family
-                font.pixelSize: Style.font.subtitle
-                font.bold: true
-              }
-
-              MouseArea {
-                anchors.fill: parent
-                enabled: device.hasPendingPairing && !approveProcess.running && !rejectProcess.running
-                onClicked: rejectProcess.running = true
               }
             }
           }

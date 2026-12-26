@@ -21,13 +21,17 @@ const computerId = crypto
   .update(os.hostname())
   .digest('hex')
   .slice(0, 32);
-const pendingChallenges = new Map();
+const pairingMode = args.includes('--pairing-mode');
+const pairingCodeLifetime = 5 * 60_000;
+const pairingAttempts = new Map();
+let activePairingCode = null;
+let pairingCodeExpiresAt = 0;
+let pairingCompleted = false;
 const stateDirectory = path.join(
   process.env.XDG_STATE_HOME || path.join(os.homedir(), '.local', 'state'),
   'oma-connect',
 );
 const statePath = path.join(stateDirectory, 'paired-device.json');
-const approvalPath = path.join(stateDirectory, 'pairing-approval.json');
 const heartbeatTimeout = 30_000;
 
 if (args.includes('--forget')) {
@@ -38,24 +42,6 @@ if (args.includes('--forget')) {
     if (error.code !== 'ENOENT') throw error;
     console.log('Oma Connect had no paired device');
   }
-  try { fs.unlinkSync(approvalPath); } catch (error) {
-    if (error.code !== 'ENOENT') throw error;
-  }
-  process.exit(0);
-}
-
-if (args.includes('--approve') || args.includes('--reject')) {
-  const action = args.includes('--approve') ? 'approve' : 'reject';
-  const actionIndex = args.indexOf(`--${action}`);
-  const code = args[actionIndex + 1];
-  if (!/^\d{6}$/.test(code || '')) {
-    console.error(`Usage: oma-connect-service.mjs --${action} <6-digit-code>`);
-    process.exit(2);
-  }
-  fs.mkdirSync(stateDirectory, { recursive: true, mode: 0o700 });
-  fs.writeFileSync(approvalPath, `${JSON.stringify({ code, action })}\n`, { mode: 0o600 });
-  fs.chmodSync(approvalPath, 0o600);
-  console.log(`Oma Connect pairing ${action} requested for ${code}`);
   process.exit(0);
 }
 
@@ -77,17 +63,18 @@ function readPairedDevice() {
   }
 }
 
-function writePendingPairing(code, device) {
+function publishPairingCode() {
+  if (!pairingMode || pairingCompleted) return;
+
+  activePairingCode = String(crypto.randomInt(100000, 1000000));
+  pairingCodeExpiresAt = Date.now() + pairingCodeLifetime;
   const state = readPairedDevice() ?? {};
   savePairedDevice({
     ...state,
-    connected: false,
-    pendingPairing: {
-      code,
-      device,
-      requestedAt: new Date().toISOString(),
-    },
+    pairingCode: activePairingCode,
+    pairingCodeExpiresAt: new Date(pairingCodeExpiresAt).toISOString(),
   });
+  log('Published a new five-minute pairing code');
 }
 
 function markStaleDeviceOffline() {
@@ -100,55 +87,53 @@ function markStaleDeviceOffline() {
   }
 }
 
-function processApproval() {
-  let approval;
-  try {
-    approval = JSON.parse(fs.readFileSync(approvalPath, 'utf8'));
-  } catch {
-    return;
-  }
-
-  try { fs.unlinkSync(approvalPath); } catch { /* already consumed */ }
-
-  const code = String(approval?.code ?? '');
-  const pending = pendingChallenges.get(code);
-  if (!pending || pending.expiresAt < Date.now()) {
-    log(`Ignored expired or unknown pairing approval ${code}`);
-    return;
-  }
-
-  pendingChallenges.delete(code);
-  if (approval.action === 'reject') {
-    const state = readPairedDevice() ?? {};
-    const { pendingPairing, ...rest } = state;
-    savePairedDevice({ ...rest, connected: false });
-    pending.connection.write(`${JSON.stringify({
-      type: 'oma.pair.rejected',
-      version: PROTOCOL_VERSION,
-      reason: 'rejected_on_computer',
-    })}\n`);
-    log(`Pairing rejected for ${pending.connection.remoteAddress}`);
-    return;
-  }
-
+function acceptPairing(connection, device) {
   const authToken = crypto.randomBytes(32).toString('hex');
+  const currentState = readPairedDevice() ?? {};
+  const { pairingCode, pairingCodeExpiresAt: ignoredExpiry, ...state } = currentState;
+  pairingCompleted = true;
+  activePairingCode = null;
+  pairingAttempts.clear();
   savePairedDevice({
+    ...state,
     connected: true,
     computerId,
     computerName,
     authToken,
-    mobileDevice: pending.device,
+    mobileDevice: device,
     pairedAt: new Date().toISOString(),
     lastSeen: new Date().toISOString(),
   });
-  pending.connection.write(`${JSON.stringify({
+  connection.write(`${JSON.stringify({
     type: 'oma.pair.accepted',
     version: PROTOCOL_VERSION,
     computerId,
     computerName,
     token: authToken,
   })}\n`);
-  log(`Pairing approved for ${pending.connection.remoteAddress}`);
+  log(`Pairing completed for ${connection.remoteAddress}`);
+}
+
+function rejectPairing(connection, reason) {
+  connection.write(`${JSON.stringify({
+    type: 'oma.pair.rejected',
+    version: PROTOCOL_VERSION,
+    reason,
+  })}\n`);
+}
+
+function isPairingCodeAllowed(remoteAddress, code) {
+  const now = Date.now();
+  const attempt = pairingAttempts.get(remoteAddress);
+  if (attempt && attempt.resetAt > now && attempt.count >= 5) return false;
+  if (code !== activePairingCode || pairingCodeExpiresAt <= now) {
+    const next = attempt && attempt.resetAt > now
+      ? { count: attempt.count + 1, resetAt: attempt.resetAt }
+      : { count: 1, resetAt: now + pairingCodeLifetime };
+    pairingAttempts.set(remoteAddress, next);
+    return false;
+  }
+  return true;
 }
 
 function handleAction(connection, message) {
@@ -280,20 +265,24 @@ pairingServer.on('connection', (connection) => {
 
         if (message.type !== 'oma.pair.request') continue;
 
-        const code = String(crypto.randomInt(100000, 1000000));
-        pendingChallenges.set(code, {
-          expiresAt: Date.now() + 120000,
-          connection,
-          device: message.device ?? {},
-        });
-        writePendingPairing(code, message.device ?? {});
-        connection.write(`${JSON.stringify({
-          type: 'oma.pair.pending',
-          version: PROTOCOL_VERSION,
-          computerId,
-          computerName,
-        })}\n`);
-        log(`Pairing request ${code} is waiting for desktop approval`);
+        if (!pairingMode || pairingCompleted) {
+          rejectPairing(connection, 'pairing_unavailable');
+          continue;
+        }
+        if (!/^\d{6}$/.test(String(message.code ?? ''))) {
+          rejectPairing(connection, 'invalid_pairing_code');
+          continue;
+        }
+        const address = connection.remoteAddress ?? 'unknown';
+        if (!isPairingCodeAllowed(address, String(message.code))) {
+          const attempts = pairingAttempts.get(address);
+          rejectPairing(
+            connection,
+            attempts?.count >= 5 ? 'too_many_attempts' : 'invalid_pairing_code',
+          );
+          continue;
+        }
+        acceptPairing(connection, message.device ?? {});
       } catch {
         connection.write(`${JSON.stringify({
           type: 'oma.error',
@@ -314,7 +303,15 @@ pairingServer.listen(SERVICE_PORT, '0.0.0.0', () => {
 });
 
 setInterval(markStaleDeviceOffline, 5_000);
-setInterval(processApproval, 500);
+if (pairingMode) publishPairingCode();
+setInterval(() => {
+  if (pairingMode && !pairingCompleted && pairingCodeExpiresAt <= Date.now()) {
+    publishPairingCode();
+  }
+  for (const [address, attempt] of pairingAttempts) {
+    if (attempt.resetAt <= Date.now()) pairingAttempts.delete(address);
+  }
+}, 1000);
 
 function shutdown() {
   server.close(() => process.exit(0));
