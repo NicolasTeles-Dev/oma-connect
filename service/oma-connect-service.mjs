@@ -155,24 +155,73 @@ function handleAction(connection, message) {
     return;
   }
 
-  if (message.action !== 'lock.screen') {
+  const fixedActions = {
+    'lock.screen': ['omarchy-system-lock', []],
+    'audio.volume.up': ['omarchy-audio-output-volume', ['raise']],
+    'audio.volume.down': ['omarchy-audio-output-volume', ['lower']],
+    'audio.mute.toggle': ['omarchy-audio-output-volume', ['mute-toggle']],
+  };
+  const mediaMethods = {
+    'media.play-pause': 'PlayPause',
+    'media.previous': 'Previous',
+    'media.next': 'Next',
+  };
+  const fixedAction = Object.hasOwn(fixedActions, message.action)
+    ? fixedActions[message.action]
+    : null;
+  let command = fixedAction?.[0];
+  let commandArgs = fixedAction?.[1];
+
+  if (Object.hasOwn(mediaMethods, message.action)) {
+    let players;
+    try {
+      const output = childProcess.execFileSync(
+        'busctl',
+        ['--user', 'list', '--no-pager', '--no-legend'],
+        { encoding: 'utf8', timeout: 1500, stdio: ['ignore', 'pipe', 'ignore'] },
+      );
+      players = output
+        .split('\n')
+        .map((line) => line.trim().split(/\s+/)[0])
+        .filter((name) => /^org\.mpris\.MediaPlayer2\.[A-Za-z0-9_.-]+$/.test(name));
+    } catch (error) {
+      log(`Could not list MPRIS players: ${error.message}`);
+      respond(false, {}, 'media_unavailable');
+      return;
+    }
+    if (players.length === 0) {
+      respond(false, {}, 'no_media_player');
+      return;
+    }
+    command = 'busctl';
+    commandArgs = [
+      '--user',
+      'call',
+      players[0],
+      '/org/mpris/MediaPlayer2',
+      'org.mpris.MediaPlayer2.Player',
+      mediaMethods[message.action],
+    ];
+  }
+
+  if (!command) {
     respond(false, {}, 'unsupported_action');
     return;
   }
 
   log(`Action ${message.action} requested (${requestId ?? 'no-request-id'})`);
-  const lock = childProcess.spawn('omarchy-system-lock', [], {
+  const actionProcess = childProcess.spawn(command, commandArgs, {
     stdio: 'ignore',
   });
-  lock.once('error', (error) => {
+  actionProcess.once('error', (error) => {
     log(`Action failed: ${error.message}`);
-    respond(false, {}, 'lock_command_failed');
+    respond(false, {}, 'action_unavailable');
   });
-  lock.once('exit', (code) => {
-    if (code === 0) respond(true, { action: 'lock.screen' });
+  actionProcess.once('exit', (code) => {
+    if (code === 0) respond(true, { action: message.action });
     else {
       log(`Action exited with code ${code}`);
-      respond(false, {}, 'lock_command_failed');
+      respond(false, {}, 'action_failed');
     }
   });
 }

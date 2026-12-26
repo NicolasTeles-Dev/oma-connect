@@ -29,7 +29,7 @@ Panel {
 
   Process {
     id: connectionService
-    command: ["node", root.servicePath, "--name", "Meu Omarchy"].concat(
+    command: ["node", root.servicePath].concat(
       device.pairingMode ? ["--pairing-mode"] : []
     )
     running: root.serviceRequired && !root.restartingService
@@ -326,7 +326,7 @@ Panel {
               }
 
               Text {
-                text: "Enter this six-digit code in the app. It expires in five minutes."
+                text: "Enter this six-digit code in the app."
                 color: root.panelForeground
                 font.family: root.bar ? root.bar.fontFamily : Style.font.family
                 font.pixelSize: Style.font.caption

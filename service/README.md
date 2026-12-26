@@ -7,13 +7,14 @@ and authenticated actions.
 ## Run it manually
 
 ```sh
-node service/oma-connect-service.mjs --name "My Omarchy" --pairing-mode --verbose
+node service/oma-connect-service.mjs --pairing-mode --verbose
 ```
 
 The service listens on UDP port `45454` and answers Flutter discovery messages
 with an `oma.announce` response. It also listens on TCP port `45455` for
 pairing and authenticated messages. It uses only Node.js built-ins and has no
-npm dependencies.
+npm dependencies. Unless `--name` is passed for manual runs, the advertised
+computer name is the machine hostname.
 
 The service is intentionally separate from the QML panel. The panel reads
 connection state and the active pairing code from this service.
@@ -65,15 +66,30 @@ updates `lastSeen` on each heartbeat so the panel can distinguish a live app
 from a device that was paired previously. If no heartbeat arrives for 30
 seconds, the service marks the device as disconnected.
 
-Authenticated actions use the same paired token. The first supported action is
-screen locking:
+Authenticated actions use the same paired token. Supported actions are:
+
+| Action | Result |
+| --- | --- |
+| `lock.screen` | Locks the Omarchy session. |
+| `media.play-pause` | Toggles playback on the first available MPRIS player. |
+| `media.previous` | Goes to the previous track on the first available MPRIS player. |
+| `media.next` | Goes to the next track on the first available MPRIS player. |
+| `audio.volume.up` | Raises output volume by 5% and shows the Omarchy OSD. |
+| `audio.volume.down` | Lowers output volume by 5% and shows the Omarchy OSD. |
+| `audio.mute.toggle` | Toggles output mute and shows the Omarchy OSD. |
+
+Media actions use the session D-Bus MPRIS interface through `busctl`. If there
+is no MPRIS player, the service rejects the request with `no_media_player`.
+Volume actions use Omarchy's `omarchy-audio-output-volume` command.
+
+An example screen-lock request is:
 
 ```json
 {"type":"oma.action.request","version":1,"requestId":"...","token":"...","action":"lock.screen"}
 ```
 
-The response is an `oma.action.response` with `ok: true` after
-`omarchy-system-lock` succeeds.
+The service responds with `oma.action.response` after the action command
+finishes.
 
 The service also accepts `--forget` to remove the saved paired device. The
 plugin uses this command from its panel instead of requiring a terminal.
