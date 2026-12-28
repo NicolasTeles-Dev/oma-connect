@@ -14,6 +14,7 @@ Panel {
   property string connectionMessage: "The connection service is active."
   readonly property color panelForeground: Commons.Color.popups.text
   property bool restartingService: false
+  property string serviceError: ""
 
   property var anchorItem: null
   property var hostWidget: null
@@ -33,6 +34,11 @@ Panel {
       device.pairingMode ? ["--pairing-mode"] : []
     )
     running: root.serviceRequired && !root.restartingService
+    onExited: {
+      if (!root.serviceRequired) return
+      root.restartingService = true
+      serviceRestartTimer.restart()
+    }
 
     stdout: StdioCollector {
       onStreamFinished: {
@@ -42,15 +48,21 @@ Panel {
 
     stderr: StdioCollector {
       onStreamFinished: {
-        if (text.trim() !== "") console.warn("oma-connect service", text.trim())
+        if (text.trim() !== "") {
+          root.serviceError = text.trim()
+          console.warn("oma-connect service", text.trim())
+        }
       }
     }
   }
 
   Timer {
     id: serviceRestartTimer
-    interval: 250
-    onTriggered: root.restartingService = false
+    interval: 1000
+    onTriggered: {
+      root.restartingService = false
+      root.serviceError = ""
+    }
   }
 
   Connections {
@@ -291,6 +303,26 @@ Panel {
             wrapMode: Text.WordWrap
           }
 
+          Text {
+            visible: root.serviceError !== ""
+            width: parent.width
+            text: "Connection service error: " + root.serviceError
+            color: Commons.Color.urgent
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.WordWrap
+          }
+
+          Text {
+            visible: device.pairingMode && device.tlsFingerprint !== ""
+            width: parent.width
+            text: "TLS SHA-256 fingerprint: " + device.tlsFingerprint.match(/.{1,4}/g).join(" ")
+            color: root.panelForeground
+            font.family: "monospace"
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.WrapAnywhere
+          }
+
           Rectangle {
             visible: device.pairingMode && device.pairingCode !== ""
             width: parent.width
@@ -332,6 +364,16 @@ Panel {
                 font.pixelSize: Style.font.caption
               }
             }
+          }
+
+          Text {
+            visible: device.hasDevice && device.tlsFingerprint !== ""
+            width: parent.width
+            text: "TLS SHA-256 fingerprint: " + device.tlsFingerprint.match(/.{1,4}/g).join(" ")
+            color: Commons.Color.muted
+            font.family: "monospace"
+            font.pixelSize: Style.font.caption
+            wrapMode: Text.WrapAnywhere
           }
 
           Rectangle {

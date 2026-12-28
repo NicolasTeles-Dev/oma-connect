@@ -17,6 +17,7 @@ QtObject {
   property bool pairingMode: false
   property bool paused: false
   property string pairingCode: ""
+  property string tlsFingerprint: ""
 
   function clear() {
     hasDevice = false
@@ -28,6 +29,7 @@ QtObject {
     charging = false
     lastUpdated = ""
     pairingCode = ""
+    tlsFingerprint = ""
   }
 
   readonly property string stateHome:
@@ -38,6 +40,7 @@ QtObject {
     try {
       var state = JSON.parse(value || "{}")
       pairingCode = state.pairingCode ? String(state.pairingCode) : ""
+      tlsFingerprint = state.tlsFingerprint ? String(state.tlsFingerprint) : ""
       if (!state.mobileDevice && state.connected !== true) return
       hasDevice = true
       demoMode = false
@@ -49,7 +52,15 @@ QtObject {
       batteryPercent = state.mobileDevice && typeof state.mobileDevice.battery === "number"
         ? state.mobileDevice.battery : -1
       charging = connected && state.mobileDevice && state.mobileDevice.charging === true
-      lastUpdated = connected ? "Just now" : "Last seen earlier"
+      var lastSeen = Date.parse(state.lastSeen || "")
+      if (isNaN(lastSeen)) {
+        lastUpdated = "Last seen earlier"
+      } else {
+        var elapsedSeconds = Math.max(0, Math.floor((Date.now() - lastSeen) / 1000))
+        lastUpdated = elapsedSeconds < 60
+          ? "Just now"
+          : Math.floor(elapsedSeconds / 60) + " min ago"
+      }
     } catch (error) {
       console.warn("oma-connect: invalid paired-device state", error)
     }

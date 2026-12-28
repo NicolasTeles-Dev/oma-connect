@@ -2,7 +2,11 @@
   "name": "oma-connect-service",
   "private": true,
   "type": "module",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
+    "test": "node --test",
     "start": "node oma-connect-service.mjs"
   }
 }

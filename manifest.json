@@ -2,10 +2,10 @@
   "schemaVersion": 1,
   "id": "io.github.nicolas.oma-connect",
   "name": "Oma Connect",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "author": "Oma Connect contributors",
   "license": "MIT",
-  "description": "A starter bar widget for a native Omarchy connection app.",
+  "description": "Secure local connection controls for the Oma Connect Android app.",
   "kinds": ["bar-widget"],
   "entryPoints": {
     "barWidget": "BarWidget.qml"
