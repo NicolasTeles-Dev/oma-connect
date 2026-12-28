@@ -17,6 +17,7 @@ open-source plugin release.
   panel.
 - Control MPRIS playback, output volume and mute, power profiles, and screen
   lock from the Android app.
+- Send or receive plain-text clipboard content manually from the Android app.
 - Protect desktop TCP traffic with TLS and a pinned SHA-256 certificate
   fingerprint.
 - Pause the connection or revoke a paired phone from the desktop panel.

@@ -92,6 +92,8 @@ Authenticated actions use the same paired token. Supported actions are:
 | `power.profile.power-saver` | Selects Power Saver for the active power source. |
 | `power.profile.balanced` | Selects Balanced for the active power source. |
 | `power.profile.performance` | Selects Performance for the active power source. |
+| `clipboard.read` | Returns up to 8 KB of plain text from the desktop clipboard. |
+| `clipboard.write` | Writes up to 8 KB of plain text to the desktop clipboard. |
 | `system.status` | Returns current volume, mute, power profile, and available MPRIS players. |
 
 Media actions use the session D-Bus MPRIS interface through `busctl`. If there
@@ -99,6 +101,9 @@ is no MPRIS player, the service rejects the request with `no_media_player`.
 Volume actions use Omarchy's `omarchy-audio-output-volume` command.
 Power profile actions use `omarchy powerprofiles set autodetect <profile>` so
 Omarchy records the selected profile for the active power source.
+Clipboard actions use `wl-paste` and `wl-copy` with fixed arguments. They are
+explicit user requests over the authenticated TLS channel; the service does
+not poll or monitor clipboard changes. Text is limited to 8 KB.
 
 An example screen-lock request is:
 
@@ -113,5 +118,5 @@ The service accepts `oma.pair.revoke` to remove the saved pairing through the
 authenticated TLS connection. It also accepts `--forget` for the plugin panel.
 
 The TCP service rejects protocol versions it does not support, caps input lines
-at 16 KiB, limits simultaneous connections, and rate-limits actions per remote
+at 64 KiB, limits simultaneous connections, and rate-limits actions per remote
 address. Desktop commands have timeouts and return structured errors.

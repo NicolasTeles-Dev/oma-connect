@@ -114,9 +114,7 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(360))
-    // Keep enough room for the demo device details while the model is still
-    // local. The fitted height still adapts when the real service is added.
-    contentHeight: panel.fittedContentHeight(Math.max(content.implicitHeight, Style.space(180)))
+    contentHeight: panel.fittedContentHeight(content.implicitHeight)
 
     PanelKeyCatcher {
       id: keyCatcher

@@ -36,10 +36,11 @@ const statePath = path.join(stateDirectory, 'paired-device.json');
 const certificatePath = path.join(stateDirectory, 'server-cert.pem');
 const privateKeyPath = path.join(stateDirectory, 'server-key.pem');
 const heartbeatTimeout = 30_000;
-const maximumLineLength = 16_384;
+const maximumLineLength = 65_536;
 const maximumConnections = 32;
 const maximumActionsPerWindow = 20;
 const actionWindow = 10_000;
+const maximumClipboardLength = 8_192;
 const actionAttempts = new Map();
 let activeConnections = 0;
 
@@ -263,6 +264,41 @@ function handleAction(connection, message) {
     'media.previous': 'Previous',
     'media.next': 'Next',
   };
+
+  if (message.action === 'clipboard.read') {
+    try {
+      const text = childProcess.execFileSync('wl-paste', ['--no-newline', '--type', 'text/plain'], {
+        encoding: 'utf8', timeout: 1500, maxBuffer: maximumClipboardLength + 1,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      });
+      if (Buffer.byteLength(text, 'utf8') > maximumClipboardLength) {
+        respond(false, {}, 'clipboard_too_large');
+      } else {
+        respond(true, { text });
+      }
+    } catch {
+      respond(false, {}, 'clipboard_unavailable');
+    }
+    return;
+  }
+
+  if (message.action === 'clipboard.write') {
+    if (typeof message.text !== 'string' ||
+        Buffer.byteLength(message.text, 'utf8') > maximumClipboardLength) {
+      respond(false, {}, 'invalid_message');
+      return;
+    }
+    try {
+      childProcess.execFileSync('wl-copy', ['--type', 'text/plain'], {
+        input: message.text, encoding: 'utf8', timeout: 1500,
+        stdio: ['pipe', 'ignore', 'ignore'],
+      });
+      respond(true, { action: message.action });
+    } catch {
+      respond(false, {}, 'clipboard_unavailable');
+    }
+    return;
+  }
   const fixedAction = Object.hasOwn(fixedActions, message.action)
     ? fixedActions[message.action]
     : null;
@@ -434,6 +470,10 @@ pairingServer.on('secureConnection', (connection) => {
 
     for (const rawMessage of messages) {
       if (!rawMessage.trim()) continue;
+      if (Buffer.byteLength(rawMessage, 'utf8') > maximumLineLength) {
+        connection.write(`${JSON.stringify({ type: 'oma.error', code: 'invalid_message' })}\n`);
+        continue;
+      }
 
       try {
         const message = JSON.parse(rawMessage);
