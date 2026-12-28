@@ -2,8 +2,8 @@
 
 Omarchy Quattro bar widget and local connection service for the Oma Connect
 Flutter app. The plugin discovers the phone on the local network, displays its
-connection and battery state, and can control media, output volume, mute, and
-screen locking from authenticated mobile actions.
+connection and battery state, and can control media, output volume, mute, power
+profiles, and screen locking from authenticated mobile actions.
 
 ## Install for development
 

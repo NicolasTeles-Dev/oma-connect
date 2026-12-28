@@ -160,6 +160,18 @@ function handleAction(connection, message) {
     'audio.volume.up': ['omarchy-audio-output-volume', ['raise']],
     'audio.volume.down': ['omarchy-audio-output-volume', ['lower']],
     'audio.mute.toggle': ['omarchy-audio-output-volume', ['mute-toggle']],
+    'power.profile.power-saver': [
+      'omarchy',
+      ['powerprofiles', 'set', 'autodetect', 'power-saver'],
+    ],
+    'power.profile.balanced': [
+      'omarchy',
+      ['powerprofiles', 'set', 'autodetect', 'balanced'],
+    ],
+    'power.profile.performance': [
+      'omarchy',
+      ['powerprofiles', 'set', 'autodetect', 'performance'],
+    ],
   };
   const mediaMethods = {
     'media.play-pause': 'PlayPause',

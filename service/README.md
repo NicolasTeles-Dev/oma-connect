@@ -77,10 +77,15 @@ Authenticated actions use the same paired token. Supported actions are:
 | `audio.volume.up` | Raises output volume by 5% and shows the Omarchy OSD. |
 | `audio.volume.down` | Lowers output volume by 5% and shows the Omarchy OSD. |
 | `audio.mute.toggle` | Toggles output mute and shows the Omarchy OSD. |
+| `power.profile.power-saver` | Selects Power Saver for the active power source. |
+| `power.profile.balanced` | Selects Balanced for the active power source. |
+| `power.profile.performance` | Selects Performance for the active power source. |
 
 Media actions use the session D-Bus MPRIS interface through `busctl`. If there
 is no MPRIS player, the service rejects the request with `no_media_player`.
 Volume actions use Omarchy's `omarchy-audio-output-volume` command.
+Power profile actions use `omarchy powerprofiles set autodetect <profile>` so
+Omarchy records the selected profile for the active power source.
 
 An example screen-lock request is:
 
