@@ -5,9 +5,9 @@ Android. The Omarchy plugin shows the phone's connection and battery state and
 lets the phone control desktop media, output volume, power profile, and screen
 lock over the local network.
 
-The plugin is open source under the MIT license. The companion app is currently
-Android-only and is distributed separately; its source is not part of the
-open-source plugin release.
+The plugin is open source under the MIT license. The Android companion app is
+maintained as a separate project in
+[NicolasTeles-Dev/oma-connect-app](https://github.com/NicolasTeles-Dev/oma-connect-app).
 
 ## Features
 
